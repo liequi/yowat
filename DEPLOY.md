@@ -624,6 +624,7 @@ push 之后 Actions 自动部署，1~3 分钟生效。
 | `functions/api/upload/[[path]].js`                        | 上传入口：鉴权 → 配额 → 提交 GitHub → 写 D1     |
 | `functions/api/auth/[[path]].js`                          | 注册 / 登录 / 退出 / 我是谁                   |
 | `functions/video/[[path]].js`                             | 播放跳转 + 两个下载接口                        |
+| `functions/videos/[[path]].js`                            | 给视频补 Range/206（Pages 冷缓存只回 200）         |
 | `functions/_lib.js`                                       | 函数公共工具（含配额统计）                        |
 | `functions/_auth.js`                                      | 密码哈希、会话、Cookie、限流                     |
 | `functions/_github.js`                                    | Git Data API：多文件一次 commit / 删文件      |
