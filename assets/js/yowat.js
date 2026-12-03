@@ -298,9 +298,8 @@
 
     /* ---------------- 播放弹窗 ---------------- */
 
-    var modal, videoEl, lastFocus;
+    var modal, modalBox, modalPlayer, lastFocus;
     var currentVideo = null;      // 当前弹窗里的视频
-    var currentQuality = TIER_MAIN;
 
     function ensureModal() {
         if (modal) return;
@@ -310,7 +309,7 @@
                 '<div class="modal__backdrop" data-close></div>' +
                 '<div class="modal__panel">' +
                     '<button class="modal__close" data-close aria-label="关闭">✕</button>' +
-                    '<div class="player"><video controls playsinline preload="metadata"></video></div>' +
+                    '<div class="player" id="modalPlayer"></div>' +
                     '<div class="modal__info">' +
                         '<h2 class="modal__title"></h2>' +
                         '<div class="modal__meta"></div>' +
@@ -321,21 +320,7 @@
             '</div>'
         );
         document.body.appendChild(modal);
-        videoEl = modal.querySelector("video");
-
-        /* 360p 坏了就往 240p 退，别让人看黑屏 */
-        videoEl.addEventListener("error", function () {
-            if (!currentVideo) return;
-            if (currentQuality === TIER_MAIN) {
-                currentQuality = TIER_LOW;
-                videoEl.src = srcOf(currentVideo, TIER_LOW);
-                var p = videoEl.play();
-                if (p && p.catch) p.catch(function () { });
-                toast("360p 没加载出来，已切到 240p");
-            } else {
-                toast("视频文件没能加载，检查一下 " + srcOf(currentVideo, TIER_MAIN) + " 是否存在");
-            }
-        });
+        modalBox = modal.querySelector("#modalPlayer");
 
         modal.addEventListener("click", function (e) {
             if (e.target.closest("[data-close]")) closePlayer();
@@ -345,11 +330,67 @@
         });
     }
 
+    /** 弹层里也用自己的播放器；脚本没加载上才退回原生控件 */
+    function mountModalPlayer(v) {
+        if (modalPlayer) {
+            modalPlayer.destroy();
+            modalPlayer = null;
+        }
+        modalBox.innerHTML = "";
+
+        var mp = null;
+
+        if (!global.YowatPlayer) {
+            var fallback = document.createElement("video");
+            fallback.controls = true;
+            fallback.playsInline = true;
+            fallback.preload = "metadata";
+            fallback.poster = v.cover || "";
+            fallback.src = srcOf(v, TIER_MAIN);
+            modalBox.appendChild(fallback);
+
+            var fp = fallback.play();
+            if (fp && fp.catch) fp.catch(function () { });
+
+            modalPlayer = {
+                play: function () { },
+                pause: function () { fallback.pause(); },
+                destroy: function () {
+                    fallback.pause();
+                    fallback.removeAttribute("src");
+                    fallback.load();
+                }
+            };
+            return;
+        }
+
+        mp = global.YowatPlayer.create(modalBox, {
+            title: v.title,
+            poster: v.cover || "",
+            quality: "360",
+            qualities: [
+                { key: "360", label: "360p", url: srcOf(v, "360") },
+                { key: "240", label: "240p 省流", url: srcOf(v, "240") }
+            ],
+            /* 360p 坏了就往 240p 退，别让人看黑屏 */
+            onError: function (q) {
+                if (q === TIER_MAIN && mp) {
+                    mp.setQuality("240", true);
+                    toast("360p 没加载出来，已切到 240p");
+                } else {
+                    toast("视频文件没能加载，检查一下 " + srcOf(v, TIER_MAIN) + " 是否存在");
+                }
+            }
+        });
+
+        modalPlayer = mp;
+        if (mp) mp.play();
+    }
+
     function openPlayer(v) {
         ensureModal();
         lastFocus = document.activeElement;
         currentVideo = v;
-        currentQuality = TIER_MAIN;
 
         modal.querySelector(".modal__title").textContent = v.title;
         modal.querySelector(".modal__meta").innerHTML =
@@ -363,13 +404,10 @@
         actions.appendChild(btn("🔗 复制播放链接", "btn btn--ghost btn--sm", function () { copyText(pageUrl(v)); }));
         actions.appendChild(el('<a class="btn btn--primary btn--sm" href="watch.html?id=' + v.id + '">打开详情页</a>'));
 
-        videoEl.poster = v.cover || "";
-        videoEl.src = srcOf(v, currentQuality);
+        mountModalPlayer(v);
         modal.classList.add("is-open");
         modal.setAttribute("aria-hidden", "false");
         document.body.style.overflow = "hidden";
-        var p = videoEl.play();
-        if (p && p.catch) p.catch(function () { /* 自动播放被拦截，保留控件 */ });
         modal.querySelector(".modal__close").focus();
     }
 
@@ -382,9 +420,10 @@
     function closePlayer() {
         if (!modal || !modal.classList.contains("is-open")) return;
         currentVideo = null;
-        videoEl.pause();
-        videoEl.removeAttribute("src");
-        videoEl.load();
+        if (modalPlayer) {
+            modalPlayer.destroy();     /* 连 src 一起放掉，别在后台继续拉视频 */
+            modalPlayer = null;
+        }
         modal.classList.remove("is-open");
         modal.setAttribute("aria-hidden", "true");
         document.body.style.overflow = "";

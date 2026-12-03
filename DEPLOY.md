@@ -611,8 +611,10 @@ push 之后 Actions 自动部署，1~3 分钟生效。
 | 文件                                                        | 作用                                   |
 | --------------------------------------------------------- | ------------------------------------ |
 | `index.html` / `watch.html` / `upload.html` / `docs.html` | 页面                                   |
-| `assets/js/yowat.js`                                      | 前端核心：拉数据、渲染、播放器                      |
-| `assets/js/compress.js`                                   | 浏览器端转码封装（ffmpeg.wasm）                |
+| `assets/js/yowat.js`                                      | 前端核心：拉数据、渲染、首页播放弹窗                |
+| `assets/js/player.js`                                     | 自制播放器（HTML5 video + 自绘控件，无原生 controls） |
+| `assets/css/player.css`                                   | 播放器样式：控制条、进度、菜单、全屏               |
+| `assets/js/compress.js`                                   | 老的浏览器端转码封装（已下线，只留单元测试）           |
 | `assets/js/vendor/ffmpeg.min.js`                          | ffmpeg 包装器（22KB，自托管）                 |
 | `assets/js/vendor/ffmpeg-core.wasm`                       | 转码引擎（23MB，自托管，低于 Pages 25MB 上限）      |
 | `assets/js/videos.data.js`                                | 本地兜底清单（连不上 D1 时用）                    |

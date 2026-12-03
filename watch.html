@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#0d0b23">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/player.css">
 </head>
 <body>
 
@@ -39,15 +40,11 @@
     <div class="watch-layout">
         <div>
             <div class="stage">
-                <div class="player">
-                    <video id="player" controls playsinline preload="metadata"></video>
-                </div>
+                <div class="player" id="playerBox"></div>
             </div>
 
-            <div class="quality" id="quality" hidden>
-                <span class="quality__label">清晰度</span>
-                <button class="quality__btn" type="button" data-q="360">360p</button>
-                <button class="quality__btn" type="button" data-q="240">240p 省流</button>
+            <div class="player-tips">
+                空格 播放 / 暂停　·　← → 快退 / 快进 5 秒　·　↑ ↓ 音量　·　M 静音　·　F 全屏
             </div>
 
             <div class="watch-head">
@@ -98,6 +95,7 @@
 
 <script src="assets/js/videos.data.js"></script>
 <script src="assets/js/yowat.js"></script>
+<script src="assets/js/player.js"></script>
 <script>
 Yowat.ready(function () {
     "use strict";
@@ -121,59 +119,29 @@ Yowat.ready(function () {
     document.title = v.title + " · yowat";
     document.getElementById("crumbTitle").textContent = v.title;
 
-    /* ---------- 播放器：默认 360p ---------- */
-    var player = document.getElementById("player");
-    var qualityBox = document.getElementById("quality");
+    /* ---------- 播放器：自绘控件，默认 360p ---------- */
     var QKEY = "yowat.quality";
-    var quality = "360";
-
-    if (v.cover) player.poster = v.cover;
-
-    function syncQuality() {
-        Array.prototype.forEach.call(qualityBox.querySelectorAll("[data-q]"), function (b) {
-            b.classList.toggle("is-on", b.getAttribute("data-q") === quality);
-        });
-    }
-
-    function applyQuality(q, keepTime) {
-        var t = keepTime ? player.currentTime : 0;
-        var wasPlaying = keepTime && !player.paused;
-
-        quality = q;
-        if (t > 0) {
-            var once = function () {
-                player.removeEventListener("loadedmetadata", once);
-                try { player.currentTime = t; } catch (e) { }
-                if (wasPlaying) {
-                    var p = player.play();
-                    if (p && p.catch) p.catch(function () { });
-                }
-            };
-            player.addEventListener("loadedmetadata", once);
-        }
-
-        player.src = Yowat.srcOf(v, q);
-        syncQuality();
-        try { localStorage.setItem(QKEY, q); } catch (e) { }
-    }
-
     var remembered = "360";
     try { remembered = localStorage.getItem(QKEY) === "240" ? "240" : "360"; } catch (e) { }
-    qualityBox.hidden = false;
-    qualityBox.addEventListener("click", function (e) {
-        var b = e.target.closest("[data-q]");
-        if (!b) return;
-        var q = b.getAttribute("data-q");
-        if (q !== quality) applyQuality(q, true);
-    });
-    applyQuality(remembered, false);
 
-    player.addEventListener("error", function () {
-        if (quality === "360") {
-            applyQuality("240", true);
-            Yowat.toast("360p 没加载出来，已切到 240p");
-        } else {
-            Yowat.toast("视频文件没能加载，检查一下 " + Yowat.srcOf(v, "360") + " 是否存在");
+    var yp = YowatPlayer.create(document.getElementById("playerBox"), {
+        title: v.title,
+        poster: v.cover || "",
+        quality: remembered,
+        qualities: [
+            { key: "360", label: "360p", url: Yowat.srcOf(v, "360") },
+            { key: "240", label: "240p 省流", url: Yowat.srcOf(v, "240") }
+        ],
+        onQualityChange: function (q) {
+            try { localStorage.setItem(QKEY, q); } catch (e) { }
+        },
+        onError: function (q) {
+            if (q === "360") {
+                yp.setQuality("240", true);
+                Yowat.toast("360p 没加载出来，已切到 240p");
+            } else {
+                Yowat.toast("视频文件没能加载，检查一下 " + Yowat.srcOf(v, "360") + " 是否存在");
+            }
         }
     });
 

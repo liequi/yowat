@@ -287,7 +287,8 @@ let uploaded = null;
         const treeCall = ghCalls.find((c) => /\/git\/trees$/.test(c.u));
         const treeBody = treeCall ? JSON.parse(treeCall.body) : {};
         const treePaths = (treeBody.tree || []).map((t) => t.path).sort();
-        check("tree 里挂的是 _raw/ 下的分块", treePaths.join(",") === "_raw/2.part00", treePaths.join(","));
+        check("tree 里挂的是 _raw/{id}-{token}/ 下的分块",
+            /^_raw\/2-[a-z0-9]+\/part00$/.test(treePaths.join(",")), treePaths.join(","));
 
         /* 落库检查 */
         const row = env._db.prepare("SELECT * FROM videos WHERE id = 2").get();
