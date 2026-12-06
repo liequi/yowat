@@ -106,6 +106,26 @@
         return null;
     }
 
+    /* 列表接口会把已下架（status = deleted）的视频过滤掉，
+       详情页要显示「已下架」提示、还得留住标题简介，就得单独问一次。 */
+    function fetchOne(id) {
+        var n = Number(id);
+        if (!Number.isFinite(n)) return Promise.reject(new Error("参数错误"));
+
+        if (global.location && location.protocol === "file:") {
+            var local = get(n);
+            return local ? Promise.resolve(local) : Promise.reject(new Error("没有这个视频"));
+        }
+
+        return fetch("api/videos/" + n, { headers: { Accept: "application/json" } })
+            .then(function (res) {
+                return res.json().catch(function () { return null; }).then(function (body) {
+                    if (body && body.code === 0 && body.data) return body.data;
+                    throw new Error((body && body.message) || "HTTP " + res.status);
+                });
+            });
+    }
+
     function allTags() {
         var map = {};
         DATA.forEach(function (v) {
@@ -437,6 +457,7 @@
         dataSource: dataSource,
         all: all,
         get: get,
+        fetchOne: fetchOne,
         filter: filter,
         tags: allTags,
         stats: stats,

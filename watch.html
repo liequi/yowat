@@ -39,11 +39,11 @@
 
     <div class="watch-layout">
         <div>
-            <div class="stage">
+            <div class="stage" id="stage">
                 <div class="player" id="playerBox"></div>
             </div>
 
-            <div class="player-tips">
+            <div class="player-tips" id="playerTips">
                 空格 播放 / 暂停　·　← → 快退 / 快进 5 秒　·　↑ ↓ 音量　·　M 静音　·　F 全屏
             </div>
 
@@ -101,11 +101,124 @@ Yowat.ready(function () {
     "use strict";
 
     var params = new URLSearchParams(location.search);
-    var id = params.get("id");
-    var v = Yowat.get(id) || Yowat.all()[0];
-    var fmt = Yowat.fmt;
+    var wantId = params.get("id");
+    var known = wantId ? Yowat.get(wantId) : null;
 
-    if (!v) {
+    /* 列表接口会把下架视频过滤掉，所以 id 在列表里查不到时再去单条接口问一次，
+       拿到元信息才能把标题、简介、标签留在页面上 */
+    if (known) {
+        paint(known);
+    } else if (wantId) {
+        Yowat.fetchOne(wantId).then(paint).catch(renderMissing);
+    } else {
+        var first = Yowat.all()[0];
+        first ? paint(first) : renderEmpty();
+    }
+
+    function paint(v) {
+        if (v && v.status === "deleted") return renderBlocked(v, "deleted");
+        if (v && v.status === "processing") return renderBlocked(v, "processing");
+        return render(v);
+    }
+
+    /* ---------------- 正常视频 ---------------- */
+    function render(v) {
+        document.title = v.title + " · yowat";
+        document.getElementById("crumbTitle").textContent = v.title;
+
+        var QKEY = "yowat.quality";
+        var remembered = "360";
+        try { remembered = localStorage.getItem(QKEY) === "240" ? "240" : "360"; } catch (e) { }
+
+        var yp = YowatPlayer.create(document.getElementById("playerBox"), {
+            title: v.title,
+            poster: v.cover || "",
+            quality: remembered,
+            qualities: [
+                { key: "360", label: "360p", url: Yowat.srcOf(v, "360") },
+                { key: "240", label: "240p 省流", url: Yowat.srcOf(v, "240") }
+            ],
+            onQualityChange: function (q) {
+                try { localStorage.setItem(QKEY, q); } catch (e) { }
+            },
+            onError: function (q) {
+                if (q === "360") {
+                    yp.setQuality("240", true);
+                    Yowat.toast("360p 没加载出来，已切到 240p");
+                } else {
+                    Yowat.toast("视频文件没能加载，检查一下 " + Yowat.srcOf(v, "360") + " 是否存在");
+                }
+            }
+        });
+
+        fillInfo(v);
+
+        var actions = document.getElementById("actions");
+        actions.appendChild(btn("🔗 复制播放链接", "btn btn--primary btn--sm", function () { Yowat.copy(Yowat.pageUrl(v)); }));
+        actions.appendChild(Yowat.el('<a class="btn btn--ghost btn--sm" href="index.html#videos">返回广场</a>'));
+
+        fillShare(v);
+        fillRelated(v);
+    }
+
+    /* ---------------- 播不了：下架 / 转码中 ----------------
+       只把播放区换成提示，标题、简介、标签、分享全部保留 */
+    var BLOCKED = {
+        deleted: {
+            mod: "",
+            badge: "已下架",
+            pageTitle: "视频已下架 · yowat",
+            icon: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M6.4 6.4l11.2 11.2"/></svg>',
+            title: "对不起，您观看的视频已被下架",
+            desc: "该视频由其他用户上传，因违反平台规范已被移除。视频不再提供播放，页面信息仅作记录保留。",
+            primary: { label: "返回视频广场", href: "index.html#videos" }
+        },
+        processing: {
+            mod: "removed--pending",
+            badge: "转码中",
+            pageTitle: "转码中 · yowat",
+            icon: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.4V12l3.1 1.9"/></svg>',
+            title: "视频还在转码，稍等一会儿",
+            desc: "上传已经完成，服务器正在生成 360p / 240p 和封面，一般一两分钟。刷新一下就能看了。",
+            primary: { label: "刷新页面", refresh: true }
+        }
+    };
+
+    function renderBlocked(v, kind) {
+        var conf = BLOCKED[kind] || BLOCKED.deleted;
+
+        document.title = conf.pageTitle;
+        document.getElementById("crumbTitle").textContent = v.title || "播放";
+        document.getElementById("stage").classList.add("stage--removed");
+        document.getElementById("playerBox").outerHTML = blockedHtml(v, conf);
+        document.getElementById("playerTips").hidden = true;
+
+        fillInfo(v);
+
+        var actions = document.getElementById("actions");
+        actions.appendChild(btn(conf.primary.label, "btn btn--primary btn--sm", function () {
+            if (conf.primary.refresh) location.reload();
+            else location.href = conf.primary.href;
+        }));
+        actions.appendChild(Yowat.el('<a class="btn btn--ghost btn--sm" href="index.html">回到首页</a>'));
+
+        fillShare(v);
+        fillRelated(v);
+    }
+
+    /* ---------------- 查不到 / 空站 ---------------- */
+    function renderMissing() {
+        document.getElementById("crumbTitle").textContent = "播放";
+        document.getElementById("app").innerHTML =
+            '<div class="empty" style="margin-top:40px">' +
+                '<div class="empty__icon">🚫</div>' +
+                '<h3>没有这个视频</h3>' +
+                '<p>链接可能写错了，或者这条记录已经不存在</p>' +
+                '<a class="btn btn--primary btn--sm" href="index.html#videos">回视频广场</a>' +
+            '</div>';
+    }
+
+    function renderEmpty() {
         document.getElementById("app").innerHTML =
             '<div class="empty" style="margin-top:40px">' +
                 '<div class="empty__icon">📭</div>' +
@@ -113,87 +226,74 @@ Yowat.ready(function () {
                 '<p>上传第一个视频，它会立刻出现在这里</p>' +
                 '<a class="btn btn--primary btn--sm" href="upload.html">去上传</a>' +
             '</div>';
-        return;
     }
 
-    document.title = v.title + " · yowat";
-    document.getElementById("crumbTitle").textContent = v.title;
+    /* ---------------- 公共区块 ---------------- */
+    function fillInfo(v) {
+        var fmt = Yowat.fmt;
 
-    /* ---------- 播放器：自绘控件，默认 360p ---------- */
-    var QKEY = "yowat.quality";
-    var remembered = "360";
-    try { remembered = localStorage.getItem(QKEY) === "240" ? "240" : "360"; } catch (e) { }
+        document.getElementById("title").textContent = v.title;
+        document.getElementById("meta").innerHTML =
+            "<span>" + fmt.duration(v.duration) + "</span><span class='sep'>·</span>" +
+            "<span>" + (v.views ? fmt.count(v.views) + " 次播放" : "新上传") + "</span><span class='sep'>·</span>" +
+            "<span>" + fmt.date(v.createdAt) + "</span><span class='sep'>·</span>" +
+            "<span>video_id " + v.id + "</span>";
 
-    var yp = YowatPlayer.create(document.getElementById("playerBox"), {
-        title: v.title,
-        poster: v.cover || "",
-        quality: remembered,
-        qualities: [
-            { key: "360", label: "360p", url: Yowat.srcOf(v, "360") },
-            { key: "240", label: "240p 省流", url: Yowat.srcOf(v, "240") }
-        ],
-        onQualityChange: function (q) {
-            try { localStorage.setItem(QKEY, q); } catch (e) { }
-        },
-        onError: function (q) {
-            if (q === "360") {
-                yp.setQuality("240", true);
-                Yowat.toast("360p 没加载出来，已切到 240p");
-            } else {
-                Yowat.toast("视频文件没能加载，检查一下 " + Yowat.srcOf(v, "360") + " 是否存在");
-            }
+        document.getElementById("tags").innerHTML = (v.tags || []).map(function (t) {
+            return '<span class="card__tag">' + t + "</span>";
+        }).join("");
+
+        document.getElementById("desc").textContent = v.description || "这位创作者还没有填写简介。";
+    }
+
+    function fillShare(v) {
+        var shareInput = document.getElementById("shareUrl");
+        shareInput.value = Yowat.pageUrl(v);
+        document.getElementById("copyBtn").addEventListener("click", function () {
+            Yowat.copy(shareInput.value);
+        });
+    }
+
+    function fillRelated(v) {
+        var related = Yowat.all().filter(function (x) { return x.id !== v.id; });
+        var box = document.getElementById("related");
+
+        if (!related.length) {
+            box.appendChild(Yowat.el(
+                '<div style="font-size:.86rem;color:var(--muted);line-height:1.8">' +
+                    "目前只有这一个视频。上传更多内容后，这里会自动出现推荐。" +
+                "</div>"
+            ));
+            box.appendChild(Yowat.el(
+                '<a class="btn btn--ghost btn--sm btn--block" href="upload.html" style="margin-top:12px">上传新视频</a>'
+            ));
+            return;
         }
-    });
+        related.slice(0, 6).forEach(function (x) { box.appendChild(Yowat.renderMini(x)); });
+    }
 
-    /* ---------- 标题 / 元信息 ---------- */
-    document.getElementById("title").textContent = v.title;
-
-    document.getElementById("meta").innerHTML =
-        "<span>" + fmt.duration(v.duration) + "</span><span class='sep'>·</span>" +
-        "<span>" + (v.views ? fmt.count(v.views) + " 次播放" : "新上传") + "</span><span class='sep'>·</span>" +
-        "<span>" + fmt.date(v.createdAt) + "</span><span class='sep'>·</span>" +
-        "<span>video_id " + v.id + "</span>";
-
-    document.getElementById("tags").innerHTML = (v.tags || []).map(function (t) {
-        return '<span class="card__tag">' + t + "</span>";
-    }).join("");
-
-    document.getElementById("desc").textContent = v.description || "这位创作者还没有填写简介。";
-
-    /* ---------- 操作按钮（只做播放相关，不出现任何下载入口） ---------- */
-    var actions = document.getElementById("actions");
-    actions.appendChild(btn("🔗 复制播放链接", "btn btn--primary btn--sm", function () { Yowat.copy(Yowat.pageUrl(v)); }));
-    actions.appendChild(Yowat.el('<a class="btn btn--ghost btn--sm" href="index.html#videos">返回广场</a>'));
+    /* ---------------- 提示画面：LOGO + 名字在上，提示语居中 ---------------- */
+    function blockedHtml(v, conf) {
+        return '' +
+            '<div class="removed ' + conf.mod + '" role="region" aria-label="' + conf.badge + '">' +
+                '<div class="removed__brand">' +
+                    '<span class="removed__logo" aria-hidden="true">▶</span>' +
+                    '<span class="removed__name">yowat</span>' +
+                    '<span class="removed__badge">' + conf.badge + '</span>' +
+                '</div>' +
+                '<div class="removed__body">' +
+                    '<div class="removed__icon" aria-hidden="true">' + conf.icon + '</div>' +
+                    '<h2 class="removed__title">' + conf.title + '</h2>' +
+                    '<p class="removed__desc">' + conf.desc + '</p>' +
+                    '<div class="removed__meta">video_id ' + v.id + '</div>' +
+                '</div>' +
+            '</div>';
+    }
 
     function btn(label, cls, onClick) {
         var b = Yowat.el('<button class="' + cls + '" type="button">' + label + "</button>");
         b.addEventListener("click", onClick);
         return b;
-    }
-
-    /* ---------- 分享区 ---------- */
-    var shareInput = document.getElementById("shareUrl");
-    shareInput.value = Yowat.pageUrl(v);
-    document.getElementById("copyBtn").addEventListener("click", function () {
-        Yowat.copy(shareInput.value);
-    });
-
-    /* ---------- 相关推荐 ---------- */
-    var related = Yowat.all().filter(function (x) { return x.id !== v.id; });
-    var relatedBox = document.getElementById("related");
-
-    if (!related.length) {
-        var last = Yowat.all()[0];
-        relatedBox.appendChild(Yowat.el(
-            '<div style="font-size:.86rem;color:var(--muted);line-height:1.8">' +
-                "目前只有这一个视频。上传更多内容后，这里会自动出现推荐。" +
-            "</div>"
-        ));
-        relatedBox.appendChild(Yowat.el(
-            '<a class="btn btn--ghost btn--sm btn--block" href="upload.html" style="margin-top:12px">上传新视频</a>'
-        ));
-    } else {
-        related.slice(0, 6).forEach(function (x) { relatedBox.appendChild(Yowat.renderMini(x)); });
     }
 });
 </script>

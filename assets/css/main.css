@@ -1067,6 +1067,205 @@ input, textarea, select { font: inherit; color: inherit; }
     .select { flex: 1; }
 }
 
+/* ===========================================================
+   已下架占位画面
+   -----------------------------------------------------------
+   视频被下架后，标题 / 简介 / 标签 / 分享照旧保留，
+   只把播放区换成这块提示：平台 LOGO + 名字在上方，提示语居中。
+   =========================================================== */
+
+.stage--removed { background: #0b0918; }
+
+.removed {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px;
+    aspect-ratio: 16 / 9;
+    padding: 22px 26px 28px;
+    overflow: hidden;
+    isolation: isolate;
+    text-align: center;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .025), inset 0 -90px 120px -70px rgba(0, 0, 0, .6);
+    background:
+        radial-gradient(120% 92% at 50% -26%, rgba(155, 81, 224, .34), transparent 62%),
+        radial-gradient(100% 90% at 50% 126%, rgba(255, 138, 0, .17), transparent 66%),
+        linear-gradient(112deg, transparent 26%, rgba(255, 255, 255, .045) 43%, rgba(255, 255, 255, .012) 52%, transparent 64%),
+        linear-gradient(168deg, #1a1437 0%, #090814 58%, #130e26 100%);
+}
+
+/* 一层淡网格，往中间收 */
+.removed::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, .05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .05) 1px, transparent 1px);
+    background-size: 42px 42px;
+    background-position: center;
+    -webkit-mask-image: radial-gradient(72% 72% at 50% 46%, #000 0%, rgba(0, 0, 0, .4) 58%, transparent 86%);
+    mask-image: radial-gradient(72% 72% at 50% 46%, #000 0%, rgba(0, 0, 0, .4) 58%, transparent 86%);
+    opacity: .68;
+    z-index: -2;
+}
+
+/* 中央柔光，慢慢呼吸 */
+.removed::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 54%;
+    width: min(620px, 82%);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(229, 46, 113, .22) 0%, rgba(155, 81, 224, .12) 42%, transparent 68%);
+    filter: blur(8px);
+    z-index: -1;
+    animation: removedGlow 9s ease-in-out infinite alternate;
+}
+
+/* ---------- 品牌行 ---------- */
+.removed__brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+}
+
+.removed__logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: .92rem;
+    background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
+    box-shadow: 0 8px 22px rgba(229, 46, 113, .42);
+}
+
+.removed__name {
+    font-size: 1.18rem;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    background: linear-gradient(90deg, #fff, #ffd0e2 60%, var(--brand-1));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.removed__badge {
+    margin-left: 4px;
+    padding: 3px 9px;
+    font-size: .66rem;
+    font-weight: 700;
+    letter-spacing: .18em;
+    color: #ffb3c8;
+    border: 1px solid rgba(229, 46, 113, .42);
+    border-radius: 999px;
+    background: rgba(229, 46, 113, .12);
+    text-indent: .18em;
+}
+
+/* ---------- 居中提示 ---------- */
+.removed__body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 13px;
+    min-width: 0;
+}
+
+.removed__icon {
+    position: relative;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: #ff9bb6;
+    background: rgba(229, 46, 113, .10);
+    border: 1px solid rgba(229, 46, 113, .34);
+    box-shadow: inset 0 0 22px rgba(229, 46, 113, .18);
+}
+
+.removed__icon::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+    border: 1px solid rgba(229, 46, 113, .30);
+    animation: removedRing 3.6s ease-out infinite;
+}
+
+.removed__title {
+    font-size: clamp(1.08rem, 2.6vw, 1.6rem);
+    font-weight: 800;
+    line-height: 1.55;
+    letter-spacing: .01em;
+    color: #fff;
+    text-wrap: balance;
+}
+
+.removed__desc {
+    max-width: 36em;
+    font-size: .85rem;
+    line-height: 1.85;
+    color: var(--muted);
+    text-wrap: pretty;
+}
+
+.removed__meta {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: .74rem;
+    letter-spacing: .05em;
+    color: rgba(139, 135, 168, .7);
+}
+
+/* 转码中：换成信息蓝，别跟「违规下架」混在一起 */
+.removed--pending .removed__badge {
+    color: #a8d3ff;
+    border-color: rgba(74, 168, 255, .42);
+    background: rgba(74, 168, 255, .12);
+}
+
+.removed--pending .removed__icon {
+    color: #8ec5ff;
+    background: rgba(74, 168, 255, .10);
+    border-color: rgba(74, 168, 255, .34);
+    box-shadow: inset 0 0 22px rgba(74, 168, 255, .16);
+}
+
+.removed--pending .removed__icon::after { border-color: rgba(74, 168, 255, .30); }
+
+.removed--pending::after {
+    background: radial-gradient(circle, rgba(74, 168, 255, .20) 0%, rgba(155, 81, 224, .10) 45%, transparent 68%);
+}
+
+@keyframes removedGlow {
+    0%   { opacity: .75; transform: translate(-50%, -50%) scale(.96); }
+    100% { opacity: 1;   transform: translate(-50%, -50%) scale(1.06); }
+}
+
+@keyframes removedRing {
+    0%   { transform: scale(.92); opacity: .55; }
+    70%  { transform: scale(1.35); opacity: 0; }
+    100% { transform: scale(1.35); opacity: 0; }
+}
+
+@media (max-width: 720px) {
+    .removed {
+        aspect-ratio: auto;
+        min-height: 320px;
+        padding: 20px 18px 26px;
+    }
+    .removed__logo { width: 28px; height: 28px; font-size: .84rem; }
+    .removed__name { font-size: 1.06rem; }
+    .removed__icon { width: 46px; height: 46px; }
+    .removed__desc { font-size: .8rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: .001ms !important;
